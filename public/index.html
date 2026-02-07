@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fifty Web | Live NFL Win Probability</title>
+  <meta name="description" content="Live NFL scores, win probability swings, and game chatter inspired by Fifty." />
+  <meta property="og:title" content="Fifty Web" />
+  <meta property="og:description" content="Follow NFL games with live win probability and game chatter." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#0B1120" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="app-shell" id="appShell">
+    <div class="content-column">
+
+      <!-- Super Bowl Logo -->
+      <div class="logo-wrap">
+        <img
+          class="logo-img"
+          src="/assets/Super_Bowl_LX_Logo.svg.png"
+          alt="Super Bowl logo"
+        />
+      </div>
+
+      <!-- Game Clock Pill -->
+      <div class="clock-wrap">
+        <div class="clock-pill" id="clockPill">
+          <span class="clock-text" id="clockText">--</span>
+        </div>
+        <span class="venue-text" id="venueText">--</span>
+      </div>
+
+      <!-- Scoreboard Card -->
+      <div class="scoreboard-card" id="scoreboardCard">
+        <!-- Away Team Row -->
+        <div class="team-row team-row-possession" id="awayRow">
+          <div class="team-left">
+            <div class="team-info">
+              <div class="team-name-line">
+                <span class="team-name" id="awayName">Away</span>
+                <span class="possession-badge" id="awayPossession"></span>
+              </div>
+              <span class="team-situation" id="awaySituation"></span>
+            </div>
+          </div>
+          <div class="team-right">
+            <span class="team-score" id="awayScore">0</span>
+            <span class="team-prob" id="awayProb">50%</span>
+          </div>
+        </div>
+
+        <!-- Home Team Row -->
+        <div class="team-row team-row-alt" id="homeRow">
+          <div class="team-left">
+            <div class="team-info">
+              <div class="team-name-line">
+                <span class="team-name" id="homeName">Home</span>
+                <span class="possession-badge" id="homePossession"></span>
+              </div>
+              <span class="team-situation" id="homeSituation"></span>
+            </div>
+          </div>
+          <div class="team-right">
+            <span class="team-score" id="homeScore">0</span>
+            <span class="team-prob" id="homeProb">50%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Win Probability Chart -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-header-left">
+            <div class="chart-header-label" id="chartLeaderLabel">Win</div>
+            <div class="chart-header-pct" id="chartLeaderPct">50%</div>
+          </div>
+          <div class="chart-header-right" id="chartMeta">Live</div>
+        </div>
+        <div class="chart-area">
+          <!-- Grid lines -->
+          <div class="chart-gridlines" aria-hidden="true"></div>
+          <!-- X-Axis Labels -->
+          <div class="chart-x-labels">
+            <span>KICKOFF</span>
+            <span>HALFTIME</span>
+            <span>FINAL</span>
+          </div>
+          <!-- Bottom overlay -->
+          <div class="chart-bottom-overlay">
+            <div class="chart-bottom-label" id="chartTrailerLabel">Win</div>
+            <div class="chart-bottom-pct" id="chartTrailerPct">50%</div>
+          </div>
+          <!-- SVG Chart -->
+          <svg class="chart-svg" id="probChartSvg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="white" stop-opacity="0.1" />
+                <stop offset="100%" stop-color="white" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <polygon id="chartAreaFill" points="0,100 0,50 100,50 100,100" fill="url(#areaGradient)" />
+            <polyline id="chartLine" points="0,50 100,50" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Game Chatter -->
+      <div class="section-block">
+        <div class="section-header">
+          <h3 class="section-title">Game Chatter</h3>
+          <span class="section-pill" id="socialSource">Source</span>
+        </div>
+        <div class="feed" id="socialFeed"></div>
+      </div>
+
+      <!-- Recent Drives -->
+      <div class="section-block section-block-last">
+        <div class="section-header">
+          <h3 class="section-title">Recent Drives</h3>
+        </div>
+        <div class="drives" id="drivesFeed"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <script src="/mock-data.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

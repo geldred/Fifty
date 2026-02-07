@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.example
+.dockerignore
+Dockerfile
+README.md
+render.yaml
+node_modules
+*.md
+.DS_Store
