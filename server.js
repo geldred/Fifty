@@ -88,7 +88,7 @@ async function serve(req, res) {
   }
 }
 const server = http.createServer(serve);
-if (require.main === module || process.env.VERCEL === "1")
+if (require.main === module)
   server.listen(
     Number(process.env.PORT || 3000),
     process.env.HOST || "0.0.0.0",
@@ -97,4 +97,6 @@ if (require.main === module || process.env.VERCEL === "1")
         `Fifty listening on http://${process.env.HOST || "0.0.0.0"}:${process.env.PORT || 3000}`,
       ),
   );
-module.exports = server;
+// Vercel invokes the handler directly; local runs use the HTTP server above.
+module.exports = serve;
+module.exports.server = server;

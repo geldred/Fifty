@@ -1,6 +1,6 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const server = require("../server");
+const { server } = require("../server");
 const { cached } = require("../lib/api");
 let base;
 before(async () => {
