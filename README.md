@@ -2,9 +2,11 @@
 
 A fast mobile web companion for following the NFL season: live scores, win probability, the plays that matter, and a quick read when you return to the game.
 
+**Live: https://fifty.geldred.workers.dev**
+
 ## Run
 
-Use Node 24 for local development and deployment tooling (Node 22+ supported).
+Use Node 24 for local development and deployment tooling.
 
 ```sh
 HOST=127.0.0.1 PORT=3000 npm start
@@ -26,11 +28,11 @@ Open **http://localhost:3000**. The Node server has no runtime dependencies or b
 
 ## Data and performance
 
-The frontend is plain JavaScript and CSS with no framework runtime. The server gzip-compresses frontend assets; HTML/CSS/JS total about 24 KB compressed, excluding remote fonts, logos, and news images. UI feedback generally lasts 140–280ms, prefers transform/opacity, and respects reduced motion. The catch-up sheet uses native dialog semantics and focus handling.
+The frontend is plain JavaScript and CSS with no framework runtime. Cloudflare compresses frontend assets; HTML/CSS/JS total about 31 KB with gzip, excluding remote fonts, logos, and news images. UI feedback generally lasts 140–280ms, prefers transform/opacity, and respects reduced motion. The catch-up sheet uses native dialog semantics and focus handling.
 
 One polling loop refreshes every 20 seconds for a live selected game, otherwise every 60 seconds. It pauses when hidden/offline, cancels outdated selections, and refreshes on return. ESPN may lag real action. Errors retain the last received game with an explicit notice.
 
-Server requests are bounded by timeouts, coalesced, and cached: scoreboard 15 seconds, summary 12 seconds, team news 5 minutes, X 2 minutes. News/social load separately from scores. In-memory cache is capped at 200 entries.
+Scores, summaries, and news load directly from ESPN’s public CORS endpoints in the browser. `public/feed.js` bounds requests with timeouts and coalesces/caches them per tab: scoreboard 15 seconds, summary 12 seconds, team news 5 minutes. Cancellation detaches obsolete consumers while allowing bounded shared work to finish. The optional X feed stays server-side and is cached for 2 minutes. News/social load separately from scores, and each in-memory cache is capped at 200 entries.
 
 Probability is labeled pregame/live/final/unavailable. Missing data remains missing; a final tie is represented as a tie outcome. The chart uses regulation time only when every play has ordered, usable regulation timestamps; otherwise it explicitly uses recorded-play order (including overtime). Catch-up text describes association with a probability change, not a causal model.
 
@@ -44,9 +46,11 @@ Probability is labeled pregame/live/final/unavailable. Missing data remains miss
 
 Reddit is a link-out only. Its unauthenticated JSON endpoint returned 403 during the original audit and is no longer retried.
 
-## API routes
+## Local Node API routes
 
-- `GET /health`
+The following normalized proxy routes remain available in the local Node server for development. ESPN rejected server-origin requests from both Cloudflare and Vercel during launch; the deployed UI uses direct browser CORS requests instead. Do not treat the hosted scoreboard/game/context proxy responses as the app’s feed-health check.
+
+- `GET /health` — deployment metadata; works on the public host.
 - `GET /api/scoreboard` with optional `date=YYYYMMDD`, or `season=YYYY&week=N&type=1|2|3` (preseason, regular, postseason).
 - `GET /api/game/:eventId` — normalized game, probability, drives, scoring plays, stats, leaders, and related summary news.
 - `GET /api/context/:eventId` — independently cached team news and optional X posts.
@@ -54,7 +58,7 @@ Reddit is a link-out only. Its unauthenticated JSON endpoint returned 403 during
 
 ## Deploy
 
-Cloudflare Workers serves the API, with Cloudflare static assets serving `public/`. `worker.mjs` and the Node server share `lib/api.js`, so both use the same validation, upstream requests, cache, and normalized game data. No database or always-on Node server is needed on Cloudflare.
+Cloudflare hosts Fifty at **https://fifty.geldred.workers.dev**. Static assets serve `public/`; a small Worker provides health metadata and optional X search. The browser reads ESPN’s public CORS feeds directly, with no custom server headers or credentials. `public/espn.js` normalizes provider data, and `public/feed.js` supplies shared feed logic; the local Node adapters re-export these modules.
 
 ```sh
 npm ci
@@ -65,11 +69,9 @@ npx wrangler whoami
 npm run deploy -- --var RELEASE_SHA:YOUR_COMMIT_SHA
 ```
 
-`wrangler.jsonc` targets the `fifty` Worker in Gabe's Cloudflare account. Only `public/` is uploaded as static content; `.assetsignore` excludes local metadata. API and health requests run through the Worker; missing assets return 404. The `/health` response includes the deployed release identifier when supplied above. Always verify the deployed host's health, real ESPN API responses, shared game links, and mobile interactions after a release. Wrangler's local runtime may receive a different upstream response than Node or production; check the actual public host before declaring success.
+`wrangler.jsonc` targets the `fifty` Worker in Gabe's Cloudflare account. Only `public/` is uploaded as static content; `.assetsignore` excludes local metadata. `/health` includes the release identifier. Verify the actual browser’s populated scoreboard, selected-game deep link, stats, news, and catch-up sheet after deploying. Also check `/api/social`, public asset bytes, and missing private-file routes.
 
-Worker secrets must be set with Wrangler, not checked into config; the local Node `.env` is not uploaded. X remains optional and unconfigured for the initial launch. Deployments are manual; pushing Git alone does not deploy this Worker.
-
-`render.yaml` and `Dockerfile` remain Node 24 alternatives. No previous Render deployment has been verified.
+Worker secrets use Wrangler; local `.env` files are not uploaded. X remains optional and unconfigured at launch. Deployment is manual: pushing Git alone does not deploy this Worker. The temporary Vercel project was removed after Cloudflare verification; `render.yaml` and `Dockerfile` remain optional Node 24 alternatives.
 
 ## Verification and next steps
 

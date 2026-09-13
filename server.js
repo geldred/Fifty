@@ -97,6 +97,6 @@ if (require.main === module)
         `Fifty listening on http://${process.env.HOST || "0.0.0.0"}:${process.env.PORT || 3000}`,
       ),
   );
-// Vercel invokes the handler directly; local runs use the HTTP server above.
+// Export the handler for other Node hosts; local runs use the HTTP server above.
 module.exports = serve;
 module.exports.server = server;

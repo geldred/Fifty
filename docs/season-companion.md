@@ -32,6 +32,10 @@ Interaction thesis: short press feedback, a brief transition on deliberate game/
 
 ## Release state and future work
 
-Local implementation on `codex/season-companion`. Public Render service and URL remain unverified; dashboard previously required sign-in. See `WORKSTREAMS.md` for current checkpoint state.
+Published on Cloudflare: **https://fifty.geldred.workers.dev**. Application release `ebdbfbd`, Worker version `9f990b81-61b3-4c57-8436-ec383046e2c5`.
+
+Launch required moving scores/news to ESPN’s public browser CORS endpoints: server fetches from both Cloudflare and Vercel returned 403. Browser requests use no custom server headers or credentials. Shared normalization and bounded/coalesced caching now live in `public/espn.js` and `public/feed.js`; Node compatibility adapters re-export them. Obsolete consumers cancel without cancelling active shared consumers. Optional X remains server-side and unconfigured.
+
+The public release passed 26 tests, exact-byte checks for all nine assets, health/social checks, and 404 checks for env/repo/Finder files. First-party HTML/CSS/JS now totals 30,733 gzip bytes. Public mobile verification at 390px covered a real Dolphins–Raiders game, catch-up, populated stats/leaders and news, and switching to Packers–Vikings with the game ID reflected in the URL. No horizontal overflow or browser errors were found. The temporary Vercel project was removed; Cloudflare is the canonical deployment. See `WORKSTREAMS.md` for source state.
 
 For an AI layer, prefer an on-demand “Explain this moment” response grounded in one selected play and a compact current game snapshot. Include freshness/source references, cache by play ID, and avoid fictional strategy/causal claims or unsupported player facts. Provider and credential setup are a separate explicit decision.
