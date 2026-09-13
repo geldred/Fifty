@@ -1,0 +1,17 @@
+.env*
+.claude/
+.codex/
+.wrangler/
+dist/
+test/
+docs/
+AGENTS.md
+WORKSTREAMS.md
+README.md
+worker.mjs
+wrangler.jsonc
+Dockerfile
+render.yaml
+public/.assetsignore
+public/_headers
+**/.DS_Store

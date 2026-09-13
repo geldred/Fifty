@@ -4,3 +4,5 @@ node_modules/
 !.env.example
 .wrangler/
 dist/
+.vercel/
+.vercel

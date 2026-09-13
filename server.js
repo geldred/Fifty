@@ -88,7 +88,7 @@ async function serve(req, res) {
   }
 }
 const server = http.createServer(serve);
-if (require.main === module)
+if (require.main === module || process.env.VERCEL === "1")
   server.listen(
     Number(process.env.PORT || 3000),
     process.env.HOST || "0.0.0.0",

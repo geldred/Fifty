@@ -9,7 +9,8 @@
     "test": "node --test",
     "dev:cloudflare": "wrangler dev --ip 127.0.0.1 --port 8787",
     "deploy:check": "wrangler deploy --dry-run",
-    "deploy": "wrangler deploy"
+    "deploy:cloudflare": "wrangler deploy",
+    "deploy": "npx --yes vercel@59.16.0 --prod"
   },
   "engines": {
     "node": ">=22"
