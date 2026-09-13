@@ -4,7 +4,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const gzip = promisify(require("node:zlib").gzip);
-const { handleApi, cached } = require("./lib/api");
+const { handleApi } = require("./lib/api");
 
 // Keep secrets server-side and preserve explicit environment overrides.
 if (fs.existsSync(path.join(__dirname, ".env"))) {
@@ -97,4 +97,4 @@ if (require.main === module || process.env.VERCEL === "1")
         `Fifty listening on http://${process.env.HOST || "0.0.0.0"}:${process.env.PORT || 3000}`,
       ),
   );
-module.exports = { server, cached };
+module.exports = server;

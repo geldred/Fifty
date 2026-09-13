@@ -13,7 +13,7 @@
     "deploy": "npx --yes vercel@59.16.0 --prod"
   },
   "engines": {
-    "node": ">=22"
+    "node": "24.x"
   },
   "license": "MIT",
   "devDependencies": {

@@ -3,7 +3,7 @@
     "fifty-web": {
       "root": ".",
       "entrypoint": "server.js",
-      "buildCommand": "npm ci --omit=dev",
+      "installCommand": "npm ci --omit=dev",
       "functions": {
         "server.js": {
           "includeFiles": "public/**",

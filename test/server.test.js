@@ -1,6 +1,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { server, cached } = require("../server");
+const server = require("../server");
+const { cached } = require("../lib/api");
 let base;
 before(async () => {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
