@@ -2,6 +2,7 @@
   "services": {
     "fifty-web": {
       "root": ".",
+      "entrypoint": "server.js",
       "buildCommand": "npm ci --omit=dev",
       "functions": {
         "server.js": {
