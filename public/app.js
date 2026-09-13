@@ -153,7 +153,9 @@ async function api(path, signal) {
   signal?.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(abort, 14000);
   try {
-    const response = await fetch(path, { signal: controller.signal });
+    const response = await window.FiftyFeed.handleApi(
+      new Request(new URL(path, location.href), { signal: controller.signal }),
+    );
     const data = await response.json();
     if (!response.ok || data.ok === false)
       throw new Error(data.error || "Unable to reach the game feed.");
