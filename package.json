@@ -6,10 +6,16 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "dev:cloudflare": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "deploy:check": "wrangler deploy --dry-run",
+    "deploy": "wrangler deploy"
   },
   "engines": {
     "node": ">=22"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "wrangler": "4.131.1"
+  }
 }

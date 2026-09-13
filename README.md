@@ -4,14 +4,14 @@ A fast mobile web companion for following the NFL season: live scores, win proba
 
 ## Run
 
-Use Node 24 (the deployment target; Node 22+ supported).
+Use Node 24 for local development and deployment tooling (Node 22+ supported).
 
 ```sh
 HOST=127.0.0.1 PORT=3000 npm start
 npm test
 ```
 
-Open **http://localhost:3000**. No package dependencies or build step are required. `npm run dev` restarts the server when source changes; reload the browser after frontend edits.
+Open **http://localhost:3000**. The Node server has no runtime dependencies or build step. Cloudflare deployment uses the pinned Wrangler development dependency. `npm run dev` restarts the server when source changes; reload the browser after frontend edits.
 
 **Interactive demo:** http://localhost:3000/?demo=1. The persistent demo banner identifies simulated data. “Play next moment” toggles a scoring moment, changes the probability, and exercises score feedback. Normal app routes always use real ESPN data.
 
@@ -54,9 +54,22 @@ Reddit is a link-out only. Its unauthenticated JSON endpoint returned 403 during
 
 ## Deploy
 
-`render.yaml` defines a free Render Node web service with Node 24, `/health`, and `npm start`. Connect this repository and select the intended release branch. X is optional and is intentionally not a required Blueprint secret. The Docker alternative uses `node:24-alpine`.
+Cloudflare Workers serves the API, with Cloudflare static assets serving `public/`. `worker.mjs` and the Node server share `lib/api.js`, so both use the same validation, upstream requests, cache, and normalized game data. No database or always-on Node server is needed on Cloudflare.
 
-No public deployment has been verified in this relaunch. The previous Render dashboard session required sign-in. After deploying, verify the actual host’s health/API routes, mobile game switching, a shared game URL, and feed updates. A local preview is not a public launch.
+```sh
+npm ci
+npm test
+npm run dev:cloudflare  # http://127.0.0.1:8787
+npm run deploy:check
+npx wrangler whoami
+npm run deploy -- --var RELEASE_SHA:YOUR_COMMIT_SHA
+```
+
+`wrangler.jsonc` targets the `fifty` Worker in Gabe's Cloudflare account. Only `public/` is uploaded as static content; `.assetsignore` excludes local metadata. API and health requests run through the Worker; missing assets return 404. The `/health` response includes the deployed release identifier when supplied above. Always verify the deployed host's health, real ESPN API responses, shared game links, and mobile interactions after a release. Wrangler's local runtime may receive a different upstream response than Node or production; check the actual public host before declaring success.
+
+Worker secrets must be set with Wrangler, not checked into config; the local Node `.env` is not uploaded. X remains optional and unconfigured for the initial launch. Deployments are manual; pushing Git alone does not deploy this Worker.
+
+`render.yaml` and `Dockerfile` remain Node 24 alternatives. No previous Render deployment has been verified.
 
 ## Verification and next steps
 

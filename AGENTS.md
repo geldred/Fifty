@@ -2,14 +2,15 @@
 
 ## Purpose and project map
 - Mobile NFL game companion: live scores, win probability, scoring plays, drives, stats, team news, optional X posts, and deterministic catch-up briefs.
-- `server.js`: dependency-free Node HTTP server, static serving, validated API routes, bounded/coalesced memory cache, ESPN fetching and optional X search.
+- `server.js`: dependency-free Node HTTP/static server. `worker.mjs`: Cloudflare entry point. Both use portable `lib/api.js` for validated API routes, bounded/coalesced memory cache, ESPN fetching and optional X search.
 - `lib/espn.js`: upstream normalization, team/stat mapping, game-state probability semantics, safe URLs, scoped team news.
 - `public/index.html`, `styles.css`, `app.js`: plain HTML/CSS/JS app, mobile-first. `game-model.js` contains shared pure logic. `mock-data.js` supports explicitly labeled `?demo=1` (legacy `?mock=1` also works).
 - `test/`: Node test runner; `docs/season-companion.md`: design decisions, verification, and next-feature notes.
 - GitHub: https://github.com/geldred/Fifty (public). Never commit `.env` or credentials.
 
 ## Verified commands and conventions
-- Deployment target Node 24 (`.nvmrc`, Render and Docker); Node 22+ supported. No package dependencies or build step.
+- Node 24 for tooling/local Node server (`.nvmrc`, Render and Docker); Node 22+ supported. No runtime dependencies. Wrangler is a pinned dev dependency with a lockfile.
+- Cloudflare: `npm ci`, `npm run dev:cloudflare`, `npm run deploy:check`, `npx wrangler whoami`, `npm run deploy -- --var RELEASE_SHA:<commit>`. Only `public/` is uploaded as assets. API implementation is shared with Node.
 - Local: `HOST=127.0.0.1 PORT=3000 npm start`. Development: `npm run dev` (reload browser for frontend edits).
 - Tests: `npm test`. Node 24 validation: `npx --yes --package=node@24 node --test`.
 - Smoke: `/health`, `/api/scoreboard`, `/api/game/<scoreboard ID>`, `/api/context/<ID>`, and actual browser interactions. Check pregame/live/final states.
@@ -26,6 +27,6 @@
 ## Current release / verification — 2026-09-13
 - Original baseline: `df20e3d`, February 6, 2026. September status check was clean against GitHub; no deployment URL was recorded.
 - Season companion implemented on `codex/season-companion`; see `WORKSTREAMS.md` and `docs/season-companion.md`.
-- 20 tests pass on Node 24. Browser checked at 320px/390px and 1440px; live ESPN feeds exercised, including a game transitioning into overtime, saved-game persistence, week switching, stats/news, and demo scoring feedback.
+- 23 tests pass on Node 24, including the Worker adapter. Browser checked at 320px/390px and 1440px; live ESPN feeds exercised, including a game transitioning into overtime, saved-game persistence, week switching, stats/news, and demo scoring feedback.
 - Public launch is NOT verified. Render dashboard previously redirected to sign-in. Inspect the intended authenticated service/branch and verify its actual public host before claiming deployment completion.
 - Local server was left on port 3000 for preview. Verify the process is still alive in later sessions.
