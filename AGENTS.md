@@ -1,27 +1,31 @@
 # Fifty
 
 ## Purpose and project map
-- Recreate the Fifty NFL experience: scoreboard, win probability chart, recent drives, and optional game chatter.
-- `server.js`: dependency-free Node HTTP server, static serving, ESPN proxy/normalization, short-lived in-memory cache, optional X search and Reddit fallback.
-- `public/index.html`, `public/styles.css`, `public/app.js`: plain HTML/CSS/JS frontend. `public/mock-data.js` supports `?mock=1`.
-- `render.yaml`: Render Node service blueprint. `Dockerfile`: alternative container deployment. Both currently pin Node 20; check supported runtime versions before deploying.
-- GitHub: https://github.com/geldred/Fifty (public). Never commit credentials or `.env`.
+- Mobile NFL game companion: live scores, win probability, scoring plays, drives, stats, team news, optional X posts, and deterministic catch-up briefs.
+- `server.js`: dependency-free Node HTTP server, static serving, validated API routes, bounded/coalesced memory cache, ESPN fetching and optional X search.
+- `lib/espn.js`: upstream normalization, team/stat mapping, game-state probability semantics, safe URLs, scoped team news.
+- `public/index.html`, `styles.css`, `app.js`: plain HTML/CSS/JS app, mobile-first. `game-model.js` contains shared pure logic. `mock-data.js` supports explicitly labeled `?demo=1` (legacy `?mock=1` also works).
+- `test/`: Node test runner; `docs/season-companion.md`: design decisions, verification, and next-feature notes.
+- GitHub: https://github.com/geldred/Fifty (public). Never commit `.env` or credentials.
 
-## Commands and conventions
-- Run locally: `HOST=127.0.0.1 PORT=3000 npm start` (binds only to this computer). No package dependencies or build step.
-- Development: `npm run dev`.
-- Syntax checks: `node --check server.js` and `node --check public/app.js`.
-- Smoke checks: `/health`, `/api/scoreboard`, `/api/game/<id from scoreboard>`, and the browser UI. Test both a completed and upcoming game when possible.
-- No automated test script or CI workflow exists at the September 2026 checkpoint.
-- Read README for environment variables and deployment instructions. X credentials are optional for the core football experience.
+## Verified commands and conventions
+- Deployment target Node 24 (`.nvmrc`, Render and Docker); Node 22+ supported. No package dependencies or build step.
+- Local: `HOST=127.0.0.1 PORT=3000 npm start`. Development: `npm run dev` (reload browser for frontend edits).
+- Tests: `npm test`. Node 24 validation: `npx --yes --package=node@24 node --test`.
+- Smoke: `/health`, `/api/scoreboard`, `/api/game/<scoreboard ID>`, `/api/context/<ID>`, and actual browser interactions. Check pregame/live/final states.
+- Frontend updates must preserve stale-request cancellation, one polling loop, visibility/offline handling, local saved games, shared game URLs, and safe DOM text rendering.
+- Motion uses short transform/opacity feedback and respects reduced motion. Keep CSS/JS readable and avoid adding a runtime framework without a clear need.
 
-## Verified status and relaunch queue — 2026-09-12 UTC
-- Repository initially clean; `main` and live GitHub `main` both at `df20e3d`, the sole commit (February 6, 2026 EST). No additional remote branches, PRs, Actions runs, GitHub deployments, or homepage URL found. This does not prove no external deployment exists.
-- Local startup, syntax checks, health route, page, and ESPN integration passed on Node v23.11.0. Current scoreboard returned 16 games; completed game `401872656` returned 180 probability points and five recent drives; upcoming game `401872925` returned a predictor. No in-progress game was available to verify real-time changes.
-- Browser confirmed populated scores, probability chart, and drives. Local preview was started on port 3000 for the status check; verify the process is still running in future sessions.
-- Render dashboard redirected to sign-in. Existing hosted service/public URL remain unverified. Inspect the authenticated Render account or obtain the old URL before claiming a public restoration.
-- Relaunch priorities: replace fixed Super Bowl LX branding; add game selection and prioritize live/upcoming games; implement `?game=` links (README claims them, but frontend currently only reads `?mock=1` and selects the first scoreboard game).
-- Chatter currently fails: no local `.env`; unauthenticated Reddit request returned upstream 403 and local `/api/social` returned 500. UI incorrectly presents this as no matching posts. Handle unavailability clearly or omit chatter until an approved working provider is configured; do not try to bypass the 403.
-- Probability UI labels completed-game timelines as Live and renders neutral fallback as 50/50. Chart positions use play index despite kickoff/halftime/final labels. Address data-state labeling before a polished relaunch.
-- Upstream social/drive strings are interpolated into `innerHTML`; replace with safe text rendering before enabling external content on a public relaunch.
-- Status check made no app-code or deployment changes; this file records the project context and next steps.
+## Data contracts and pitfalls
+- Use `lib/espn.js` for provider parsing. Scoreboard and summary must expose the same normalized status/team shape.
+- Probability: pregame predictor only before kickoff; no artificial 50/50 for absent data; completed games use actual result and explicit tie outcomes. Charts use game-time spacing only when all timestamps are valid/ordered regulation plays; otherwise label recorded-play order.
+- Summary news may include unrelated league headlines. Filter by matchup/team references or narrow team tags. Cache raw per-team news, then filter per selected matchup (avoid cross-game cache contamination).
+- Reddit JSON returned 403 during the original audit; it is now link-out only. No bypassing. Missing/failed X access is an explicit unavailable state; optional credentials stay server-side. Review traffic limits/cost controls before enabling X on a public host.
+- Catch-up text is generated deterministically from ESPN facts, not an LLM. No OpenAI key or AI API is wired in. An “Explain this moment” AI feature is a separate future credential/provider decision.
+
+## Current release / verification — 2026-09-13
+- Original baseline: `df20e3d`, February 6, 2026. September status check was clean against GitHub; no deployment URL was recorded.
+- Season companion implemented on `codex/season-companion`; see `WORKSTREAMS.md` and `docs/season-companion.md`.
+- 20 tests pass on Node 24. Browser checked at 320px/390px and 1440px; live ESPN feeds exercised, including a game transitioning into overtime, saved-game persistence, week switching, stats/news, and demo scoring feedback.
+- Public launch is NOT verified. Render dashboard previously redirected to sign-in. Inspect the intended authenticated service/branch and verify its actual public host before claiming deployment completion.
+- Local server was left on port 3000 for preview. Verify the process is still alive in later sessions.

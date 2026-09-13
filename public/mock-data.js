@@ -1,197 +1,196 @@
-const MOCK_EVENT_ID = 'mock-superbowl';
-
-const MOCK_SCOREBOARD = {
-  ok: true,
-  fetchedAt: new Date().toISOString(),
-  requestedDate: null,
-  season: null,
-  week: { number: 23, text: 'Super Bowl' },
-  count: 1,
-  games: [
-    {
-      id: MOCK_EVENT_ID,
-      uid: 's:20~l:28~e:mock-superbowl',
-      name: 'Seattle Seahawks at New England Patriots',
-      date: new Date().toISOString(),
-      shortName: 'SEA VS NE',
-      week: 'Super Bowl',
-      seasonType: 3,
+/* Explicitly simulated, deterministic fixtures for previewing live interaction. Never used by default. */
+window.FiftyDemo = (() => {
+  let moment = 0;
+  const team = (id, abbreviation, name, location, score) => ({
+    id,
+    abbreviation,
+    name,
+    location,
+    displayName: location + " " + name,
+    score: String(score),
+    record: "0-0",
+    logo: `https://a.espncdn.com/i/teamlogos/nfl/500/${abbreviation.toLowerCase()}.png`,
+    linescores: score ? [7, 3, 7, score - 17] : [],
+  });
+  function detail(id) {
+    const pre = id === "demo-2",
+      final = id === "demo-3";
+    const touchdown = !final && moment % 2;
+    const away = pre
+      ? team("6", "DAL", "Cowboys", "Dallas", 0)
+      : team("2", "BUF", "Bills", "Buffalo", touchdown ? 27 : 20);
+    const home = pre
+      ? team("19", "NYG", "Giants", "New York", 0)
+      : team("34", "HOU", "Texans", "Houston", 24);
+    const pct = final ? 100 : touchdown ? 32 : 68;
+    const timeline = pre
+      ? []
+      : [48, 50, 58, 65, 51, 36, 39, 46, 55, 62, 72, 64, 70, 81, 73, pct].map(
+          (value, i) => ({
+            index: i,
+            playId: String(i),
+            homeWinPct: value,
+            awayWinPct: 100 - value,
+            period: Math.min(4, Math.floor(i / 4) + 1),
+            clock: ["14:35", "11:12", "7:46", "2:18"][i % 4],
+            text:
+              i === 15
+                ? touchdown
+                  ? "Buffalo scores on a 21-yard touchdown pass. Extra point is good."
+                  : "Houston converts on third down to keep the drive alive."
+                : "Recorded demo play",
+          }),
+        );
+    const game = {
+      id,
+      date: new Date(Date.now() + 3600000).toISOString(),
+      homeTeam: home,
+      awayTeam: away,
+      name: `${away.name} at ${home.name}`,
       status: {
-        state: 'in',
-        detail: '3rd Quarter',
-        shortDetail: 'Q3 7:32',
-        description: 'In Progress',
-        period: 3,
-        displayClock: '7:32',
-        completed: false
+        state: pre ? "pre" : final ? "post" : "in",
+        completed: final,
+        period: pre ? 0 : 4,
+        displayClock: "2:18",
+        description: pre ? "Scheduled" : final ? "Final" : "In Progress",
       },
-      venue: "Levi's Stadium",
-      broadcasts: ['NBC', 'Peacock'],
-      homeTeam: {
-        id: '17',
-        abbreviation: 'NE',
-        name: 'Patriots',
-        displayName: 'New England Patriots',
-        shortDisplayName: 'Patriots',
-        logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/ne.png',
-        color: '#002a5c',
-        alternateColor: '#c60c30',
-        score: '21',
-        winner: false
+      venue: pre ? "MetLife Stadium" : "NRG Stadium",
+      broadcasts: ["CBS"],
+      weather: "78°F · Clear",
+      situation:
+        pre || final
+          ? null
+          : { possession: "2", downDistanceText: "1st & 10 at BUF 32" },
+      espnUrl: "https://www.espn.com/nfl/",
+    };
+    return {
+      ok: true,
+      fetchedAt: new Date().toISOString(),
+      game,
+      probability: {
+        snapshot: {
+          source: pre ? "predictor" : final ? "final" : "live",
+          homeWinPct: pre ? 44 : final ? 100 : pct,
+          awayWinPct: pre ? 56 : final ? 0 : 100 - pct,
+          tiePct: 0,
+        },
+        timeline,
       },
-      awayTeam: {
-        id: '26',
-        abbreviation: 'SEA',
-        name: 'Seahawks',
-        displayName: 'Seattle Seahawks',
-        shortDisplayName: 'Seahawks',
-        logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/sea.png',
-        color: '#002a5c',
-        alternateColor: '#69be28',
-        score: '10',
-        winner: false
+      stats: pre
+        ? []
+        : [
+            {
+              name: "totalYards",
+              label: "Total yards",
+              away: "312",
+              home: "348",
+            },
+            {
+              name: "netPassingYards",
+              label: "Passing yards",
+              away: "224",
+              home: "251",
+            },
+            {
+              name: "rushingYards",
+              label: "Rushing yards",
+              away: "88",
+              home: "97",
+            },
+            { name: "turnovers", label: "Turnovers", away: "1", home: "0" },
+            {
+              name: "thirdDownEff",
+              label: "Third downs",
+              away: "4-10",
+              home: "6-11",
+            },
+            {
+              name: "possessionTime",
+              label: "Possession",
+              away: "26:18",
+              home: "31:24",
+            },
+          ],
+      leaders: pre
+        ? []
+        : [
+            {
+              teamId: "2",
+              name: "Buffalo quarterback",
+              category: "Passing",
+              value: "224 YDS · Simulated stats",
+            },
+            {
+              teamId: "34",
+              name: "Houston quarterback",
+              category: "Passing",
+              value: "251 YDS · Simulated stats",
+            },
+          ],
+      scoringPlays: pre
+        ? []
+        : [
+            {
+              id: "score-1",
+              teamId: "34",
+              text: "Houston takes the lead on a 14-yard touchdown pass. Extra point is good.",
+              type: "Touchdown",
+              period: 4,
+              clock: "8:42",
+              awayScore: 20,
+              homeScore: 24,
+            },
+            ...(touchdown
+              ? [
+                  {
+                    id: "score-2",
+                    teamId: "2",
+                    text: "Buffalo answers with a 21-yard touchdown pass. Extra point is good.",
+                    type: "Touchdown",
+                    period: 4,
+                    clock: "2:18",
+                    awayScore: 27,
+                    homeScore: 24,
+                  },
+                ]
+              : []),
+          ],
+      drives: {
+        current: null,
+        recent: pre
+          ? []
+          : [
+              {
+                id: "drive-1",
+                teamId: "34",
+                result: "Touchdown",
+                yards: 74,
+                plays: 8,
+                timeElapsed: "4:08",
+                start: { period: 4, clock: "12:50", text: "HOU 26" },
+                end: { period: 4, clock: "8:42", text: "BUF 0" },
+              },
+            ],
       },
-      situation: {
-        possession: '26',
-        lastPlay: 'Run up the middle to SEA 43',
-        downDistanceText: '1st & 10 at SEA 43',
-        shortDownDistanceText: '1st & 10 SEA 43'
-      },
-      odds: {
-        details: 'NE -4.5',
-        overUnder: 45.5
-      },
-      theme: {
-        primary: '#002a5c',
-        accent: '#002a5c'
-      }
-    }
-  ],
-  byState: {
-    live: [{}],
-    upcoming: [],
-    final: []
+      news: [],
+    };
   }
-};
-
-const MOCK_GAME_DETAIL = {
-  ok: true,
-  fetchedAt: new Date().toISOString(),
-  game: {
-    id: MOCK_EVENT_ID,
-    date: new Date().toISOString(),
-    status: {
-      type: {
-        state: 'in',
-        shortDetail: 'Q3 7:32',
-        detail: '3rd Quarter - 7:32',
-        description: 'In Progress',
-        completed: false
-      },
-      period: 3,
-      displayClock: '7:32'
+  return {
+    advance() {
+      moment++;
     },
-    shortName: 'SEA VS NE',
-    venue: "Levi's Stadium",
-    homeTeam: MOCK_SCOREBOARD.games[0].homeTeam,
-    awayTeam: MOCK_SCOREBOARD.games[0].awayTeam,
-    situation: {
-      possession: '26',
-      downDistanceText: '1st & 10 at SEA 43'
+    get(path) {
+      if (path.startsWith("/api/scoreboard"))
+        return {
+          ok: true,
+          season: { year: 2026, type: { type: 2 } },
+          week: { number: 1 },
+          calendar: [{ type: "2", week: "1", label: "Week 1 · demo" }],
+          games: ["demo-1", "demo-2", "demo-3"].map((id) => detail(id).game),
+        };
+      if (path.startsWith("/api/context"))
+        return { ok: true, news: [], social: { available: false, posts: [] } };
+      return detail(decodeURIComponent(path.split("/").pop()));
     },
-    odds: {
-      details: 'NE -4.5',
-      overUnder: 45.5
-    },
-    broadcasts: ['NBC', 'Peacock']
-  },
-  probability: {
-    snapshot: {
-      source: 'live',
-      homeWinPct: 82.4,
-      awayWinPct: 17.6,
-      tiePct: 0
-    },
-    predictor: {
-      source: 'Matchup Predictor',
-      homeWinPct: 40.4,
-      awayWinPct: 59.6,
-      homeTeamId: '17',
-      awayTeamId: '26'
-    },
-    timeline: [
-      { index: 0, playId: '1', homeWinPct: 40.4, awayWinPct: 59.6, tiePct: 0, period: 1, clock: '15:00', text: 'Kickoff' },
-      { index: 1, playId: '2', homeWinPct: 36.8, awayWinPct: 63.2, tiePct: 0, period: 1, clock: '10:41', text: 'SEA TD pass' },
-      { index: 2, playId: '3', homeWinPct: 46.2, awayWinPct: 53.8, tiePct: 0, period: 2, clock: '12:05', text: 'NE TD run' },
-      { index: 3, playId: '4', homeWinPct: 58.7, awayWinPct: 41.3, tiePct: 0, period: 2, clock: '4:52', text: 'NE FG' },
-      { index: 4, playId: '5', homeWinPct: 67.9, awayWinPct: 32.1, tiePct: 0, period: 3, clock: '12:18', text: 'NE TD pass' },
-      { index: 5, playId: '6', homeWinPct: 71.4, awayWinPct: 28.6, tiePct: 0, period: 3, clock: '9:01', text: 'SEA drive starts' },
-      { index: 6, playId: '7', homeWinPct: 78.8, awayWinPct: 21.2, tiePct: 0, period: 3, clock: '7:32', text: 'SEA ball at own 43' },
-      { index: 7, playId: '8', homeWinPct: 82.4, awayWinPct: 17.6, tiePct: 0, period: 3, clock: '7:32', text: 'Current state' }
-    ]
-  },
-  drives: {
-    current: {
-      id: 'current-1',
-      teamId: '26',
-      result: 'Drive in progress',
-      shortResult: 'In Progress',
-      yards: 16,
-      timeElapsed: '1:29',
-      start: {
-        period: 3,
-        clock: '9:01',
-        text: 'SEA 27',
-        yardLine: 27,
-        downDistanceText: '1st & 10 at SEA 27'
-      },
-      end: {
-        period: 3,
-        clock: '7:32',
-        text: 'SEA 43',
-        yardLine: 43,
-        downDistanceText: '1st & 10 at SEA 43'
-      }
-    },
-    recent: [
-      {
-        id: 'drive-1',
-        teamId: '17',
-        result: 'Touchdown',
-        shortResult: 'TD',
-        yards: 74,
-        timeElapsed: '4:02',
-        start: { period: 3, clock: '12:18', text: 'NE 26', yardLine: 26, downDistanceText: '1st & 10 at NE 26' },
-        end: { period: 3, clock: '8:16', text: 'SEA 0', yardLine: 0, downDistanceText: 'Touchdown' }
-      }
-    ]
-  },
-  scoringPlays: [],
-  news: []
-};
-
-const MOCK_SOCIAL = {
-  ok: true,
-  fetchedAt: new Date().toISOString(),
-  source: 'x',
-  posts: [
-    {
-      id: 'mock-1',
-      source: 'x',
-      text: 'Patriots up 21-10 in Q3 but Seahawks are moving. Huge next series.',
-      createdAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
-      author: { name: 'GameDesk', username: 'gamedesk', avatar: null, verified: true },
-      metrics: { likes: 182, reposts: 26, replies: 14 },
-      url: '#'
-    },
-    {
-      id: 'mock-2',
-      source: 'x',
-      text: 'SEA ball at their own 43 with 7:32 left in the 3rd. Must-score drive.',
-      createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-      author: { name: 'Sunday Thread', username: 'sundaythread', avatar: null, verified: false },
-      metrics: { likes: 96, reposts: 12, replies: 33 },
-      url: '#'
-    }
-  ]
-};
+  };
+})();

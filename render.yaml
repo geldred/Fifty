@@ -5,9 +5,8 @@ services:
     plan: free
     buildCommand: npm install
     startCommand: npm start
+    healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
-        value: 20
-      - key: X_BEARER_TOKEN
-        sync: false
+        value: 24

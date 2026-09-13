@@ -1,733 +1,309 @@
-const http = require('http');
-const fs = require('fs');
-const fsp = require('fs/promises');
-const path = require('path');
-const { URL } = require('url');
+const http = require("node:http");
+const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const { promisify } = require("node:util");
+const gzip = promisify(require("node:zlib").gzip);
+const ESPN = require("./lib/espn");
 
-function loadDotEnv() {
-  const envPath = path.join(__dirname, '.env');
-  if (!fs.existsSync(envPath)) {
-    return;
-  }
-
-  const raw = fs.readFileSync(envPath, 'utf8');
-  const lines = raw.split(/\r?\n/);
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) {
-      continue;
-    }
-
-    const eqIndex = trimmed.indexOf('=');
-    if (eqIndex <= 0) {
-      continue;
-    }
-
-    const key = trimmed.slice(0, eqIndex).trim();
-    let value = trimmed.slice(eqIndex + 1).trim();
-
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-
-    if (!(key in process.env)) {
-      process.env[key] = value;
-    }
+// Keep secrets server-side and preserve explicit environment overrides.
+if (fs.existsSync(path.join(__dirname, ".env"))) {
+  for (const line of fs
+    .readFileSync(path.join(__dirname, ".env"), "utf8")
+    .split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z_][A-Za-z_0-9]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (match && !(match[1] in process.env))
+      process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, "$2");
   }
 }
-
-loadDotEnv();
-
-const PORT = Number(process.env.PORT || 3000);
-const HOST = process.env.HOST || '0.0.0.0';
-const STATIC_DIR = path.join(__dirname, 'public');
-const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl';
-
-const JSON_HEADERS = {
-  'Content-Type': 'application/json; charset=utf-8',
-  'Cache-Control': 'no-store'
-};
-
-const CACHE_MAX_ENTRIES = 200;
-const cache = new Map();
-
-function evictExpiredCache() {
-  const now = Date.now();
-  for (const [key, entry] of cache) {
-    if (entry.expiresAt <= now) {
-      cache.delete(key);
-    }
-  }
-}
-
-function withCors(headers = {}) {
-  return {
-    ...headers,
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization'
-  };
-}
-
-function sendJson(res, statusCode, payload) {
-  res.writeHead(statusCode, withCors(JSON_HEADERS));
-  res.end(JSON.stringify(payload));
-}
-
-function sendError(res, statusCode, message, details = null) {
-  sendJson(res, statusCode, {
-    ok: false,
-    error: message,
-    details
-  });
-}
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
-function toPct(value) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) {
-    return null;
-  }
-  const n = Number(value);
-  if (n > 1) {
-    return clamp(Number(n.toFixed(1)), 0, 100);
-  }
-  return clamp(Number((n * 100).toFixed(1)), 0, 100);
-}
-
-function colorHex(raw, fallback = '#0d3b66') {
-  if (!raw) {
-    return fallback;
-  }
-  const normalized = String(raw).replace('#', '').trim();
-  if (/^[0-9a-fA-F]{6}$/.test(normalized)) {
-    return `#${normalized.toLowerCase()}`;
-  }
-  return fallback;
-}
-
-function nowIso() {
-  return new Date().toISOString();
-}
-
-function ensureArray(value) {
-  return Array.isArray(value) ? value : [];
-}
-
-async function fetchJson(url, options = {}) {
-  const timeoutMs = options.timeoutMs || 12000;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'fifty-web/1.0',
-        Accept: 'application/json',
-        ...(options.headers || {})
-      },
-      signal: controller.signal
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`Upstream ${response.status}: ${text.slice(0, 180)}`);
-    }
-
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function withCache(key, ttlMs, work) {
+const STATIC_DIR = path.join(__dirname, "public");
+const ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl";
+const cache = new Map(),
+  pending = new Map();
+async function cached(key, ttl, work) {
   const existing = cache.get(key);
-  if (existing && existing.expiresAt > Date.now()) {
-    return existing.data;
-  }
-
-  const data = await work();
-
-  if (cache.size >= CACHE_MAX_ENTRIES) {
-    evictExpiredCache();
-  }
-  if (cache.size >= CACHE_MAX_ENTRIES) {
-    const oldestKey = cache.keys().next().value;
-    cache.delete(oldestKey);
-  }
-
-  cache.set(key, {
-    data,
-    expiresAt: Date.now() + ttlMs
-  });
-  return data;
-}
-
-function normalizeTeam(competitor) {
-  const team = competitor?.team || {};
-  return {
-    id: competitor?.id || null,
-    abbreviation: team.abbreviation || null,
-    name: team.name || team.shortDisplayName || null,
-    displayName: team.displayName || null,
-    shortDisplayName: team.shortDisplayName || team.name || null,
-    logo: team.logo || team.logos?.[0]?.href || null,
-    color: colorHex(team.color, '#164e63'),
-    alternateColor: colorHex(team.alternateColor, '#0f172a'),
-    score: competitor?.score ?? null,
-    winner: Boolean(competitor?.winner)
-  };
-}
-
-function normalizeEvent(event) {
-  const competition = event?.competitions?.[0] || {};
-  const competitors = competition?.competitors || [];
-  const home = normalizeTeam(competitors.find((c) => c.homeAway === 'home'));
-  const away = normalizeTeam(competitors.find((c) => c.homeAway === 'away'));
-  const status = competition?.status || event?.status || {};
-  const statusType = status.type || {};
-  const situation = competition?.situation || null;
-  const odds = competition?.odds?.[0] || null;
-
-  return {
-    id: event?.id,
-    uid: event?.uid,
-    name: event?.name,
-    date: event?.date,
-    shortName: event?.shortName,
-    week: event?.week?.text || null,
-    seasonType: event?.season?.type || null,
-    status: {
-      state: statusType?.state || null,
-      detail: statusType?.detail || null,
-      shortDetail: statusType?.shortDetail || null,
-      description: statusType?.description || null,
-      period: status?.period ?? null,
-      displayClock: status?.displayClock || null,
-      completed: Boolean(statusType?.completed)
-    },
-    venue: competition?.venue?.fullName || null,
-    broadcasts: ensureArray(competition?.broadcasts).map((b) => b?.names || []).flat().filter(Boolean),
-    homeTeam: home,
-    awayTeam: away,
-    situation: situation
-      ? {
-          possession: situation?.possession,
-          lastPlay: situation?.lastPlay?.text || null,
-          downDistanceText: situation?.downDistanceText || null,
-          shortDownDistanceText: situation?.shortDownDistanceText || null
-        }
-      : null,
-    odds: odds
-      ? {
-          details: odds.details || null,
-          overUnder: odds.overUnder ?? null
-        }
-      : null,
-    theme: {
-      primary: home.color,
-      accent: away.color
+  if (existing?.expires > Date.now()) return existing.value;
+  if (pending.has(key)) return pending.get(key);
+  const promise = (async () => {
+    const value = await work();
+    if (cache.size >= 200) {
+      for (const [k, item] of cache)
+        if (item.expires <= Date.now()) cache.delete(k);
+      if (cache.size >= 200) cache.delete(cache.keys().next().value);
     }
-  };
-}
-
-function flattenPlays(summary) {
-  const plays = [];
-
-  for (const drive of ensureArray(summary?.drives?.previous)) {
-    if (Array.isArray(drive?.plays)) {
-      plays.push(...drive.plays);
-    }
-  }
-
-  if (Array.isArray(summary?.drives?.current?.plays)) {
-    plays.push(...summary.drives.current.plays);
-  }
-
-  return plays;
-}
-
-function parseWinProbability(summary) {
-  const plays = flattenPlays(summary);
-  const playById = new Map(plays.map((play) => [String(play.id), play]));
-  const winprob = Array.isArray(summary?.winprobability) ? summary.winprobability : [];
-
-  return winprob.map((point, index) => {
-    const play = playById.get(String(point.playId));
-    const homeWinPct = toPct(point.homeWinPercentage) ?? 50;
-
-    return {
-      index,
-      playId: point.playId,
-      homeWinPct,
-      awayWinPct: Number((100 - homeWinPct).toFixed(1)),
-      tiePct: toPct(point.tiePercentage) || 0,
-      period: play?.period?.number ?? null,
-      clock: play?.clock?.displayValue || null,
-      text: play?.text || null,
-      scoringPlay: Boolean(play?.scoringPlay),
-      homeScore: play?.homeScore ?? null,
-      awayScore: play?.awayScore ?? null,
-      downDistanceText: play?.end?.downDistanceText || null,
-      possessionText: play?.end?.possessionText || null,
-      wallclock: play?.wallclock || null
-    };
-  });
-}
-
-function summarizeDrive(drive) {
-  if (!drive) {
-    return null;
-  }
-
-  return {
-    id: drive.id || null,
-    teamId: drive?.team?.id || null,
-    result: drive.result || drive.displayResult || null,
-    shortResult: drive.shortDisplayResult || null,
-    yards: drive.yards ?? null,
-    timeElapsed: drive.timeElapsed?.displayValue || null,
-    start: drive.start
-      ? {
-          period: drive.start.period?.number ?? null,
-          clock: drive.start.clock?.displayValue || null,
-          text: drive.start.text || null,
-          yardLine: drive.start.yardLine ?? null,
-          downDistanceText: drive.start.downDistanceText || null
-        }
-      : null,
-    end: drive.end
-      ? {
-          period: drive.end.period?.number ?? null,
-          clock: drive.end.clock?.displayValue || null,
-          text: drive.end.text || null,
-          yardLine: drive.end.yardLine ?? null,
-          downDistanceText: drive.end.downDistanceText || null
-        }
-      : null
-  };
-}
-
-function parsePredictor(summary, homeTeamId) {
-  const predictor = summary?.predictor;
-  if (!predictor?.homeTeam || !predictor?.awayTeam) {
-    return null;
-  }
-
-  const homeProjection = Number(predictor.homeTeam.gameProjection);
-  const awayProjection = Number(predictor.awayTeam.gameProjection);
-
-  if (Number.isNaN(homeProjection) || Number.isNaN(awayProjection)) {
-    return null;
-  }
-
-  return {
-    source: predictor.header || 'Matchup Predictor',
-    homeWinPct: Number(homeProjection.toFixed(1)),
-    awayWinPct: Number(awayProjection.toFixed(1)),
-    homeTeamId: predictor.homeTeam.id || homeTeamId,
-    awayTeamId: predictor.awayTeam.id || null
-  };
-}
-
-function sanitizeText(input) {
-  return String(input || '').replace(/\s+/g, ' ').trim();
-}
-
-function buildSocialQuery(home, away) {
-  const h = sanitizeText(home).split(' ').slice(-1)[0] || home;
-  const a = sanitizeText(away).split(' ').slice(-1)[0] || away;
-  const q = `(${h} OR ${home}) (${a} OR ${away}) (NFL OR football) -is:retweet lang:en`;
-  return q.slice(0, 450);
-}
-
-async function fetchSocialFromX(homeName, awayName) {
-  const token = process.env.X_BEARER_TOKEN;
-  if (!token) {
-    return null;
-  }
-
-  const query = buildSocialQuery(homeName, awayName);
-  const endpoint = new URL('https://api.x.com/2/tweets/search/recent');
-  endpoint.searchParams.set('max_results', '20');
-  endpoint.searchParams.set('tweet.fields', 'created_at,public_metrics,author_id,lang');
-  endpoint.searchParams.set('expansions', 'author_id');
-  endpoint.searchParams.set('user.fields', 'name,username,profile_image_url,verified');
-  endpoint.searchParams.set('query', query);
-
-  let payload;
+    cache.set(key, { value, expires: Date.now() + ttl });
+    return value;
+  })();
+  pending.set(key, promise);
   try {
-    payload = await fetchJson(endpoint.toString(), {
-      timeoutMs: 9000,
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
-    });
-  } catch (error) {
-    return {
-      source: 'x',
-      error: error.message,
-      posts: []
-    };
+    return await promise;
+  } finally {
+    pending.delete(key);
   }
-
-  const users = new Map((payload.includes?.users || []).map((u) => [u.id, u]));
-  const posts = (payload.data || []).map((tweet) => {
-    const author = users.get(tweet.author_id) || {};
-    return {
-      id: tweet.id,
-      source: 'x',
-      text: tweet.text,
-      createdAt: tweet.created_at,
-      author: {
-        name: author.name || 'Unknown',
-        username: author.username || null,
-        avatar: author.profile_image_url || null,
-        verified: Boolean(author.verified)
-      },
-      metrics: {
-        likes: tweet.public_metrics?.like_count || 0,
-        reposts: tweet.public_metrics?.retweet_count || 0,
-        replies: tweet.public_metrics?.reply_count || 0
-      },
-      url: `https://x.com/${author.username || 'i'}/status/${tweet.id}`
-    };
-  });
-
-  return {
-    source: 'x',
-    query,
-    posts
-  };
 }
-
-async function fetchSocialFromReddit(homeName, awayName) {
-  const query = `${homeName} ${awayName} nfl`;
-  const endpoint = new URL('https://www.reddit.com/search.json');
-  endpoint.searchParams.set('q', query);
-  endpoint.searchParams.set('sort', 'new');
-  endpoint.searchParams.set('limit', '20');
-  endpoint.searchParams.set('t', 'week');
-
-  const payload = await fetchJson(endpoint.toString(), {
-    timeoutMs: 9000,
+async function fetchJson(url, headers = {}) {
+  const response = await fetch(url, {
     headers: {
-      'User-Agent': 'fifty-web/1.0 (contact: local-dev)'
-    }
+      "User-Agent": "Fifty/2.0",
+      Accept: "application/json",
+      ...headers,
+    },
+    signal: AbortSignal.timeout(10000),
   });
-
-  const posts = (payload?.data?.children || [])
-    .map((entry) => entry.data)
-    .filter((post) => {
-      const title = (post?.title || '').toLowerCase();
-      return title.includes(homeName.toLowerCase().split(' ').slice(-1)[0]) || title.includes(awayName.toLowerCase().split(' ').slice(-1)[0]);
-    })
-    .slice(0, 12)
-    .map((post) => ({
-      id: post.id,
-      source: 'reddit',
-      text: post.title,
-      createdAt: new Date((post.created_utc || 0) * 1000).toISOString(),
-      author: {
-        name: post.author || 'reddit-user',
-        username: post.author || null,
-        avatar: null,
-        verified: false
-      },
-      metrics: {
-        likes: post.score || 0,
-        reposts: 0,
-        replies: post.num_comments || 0
-      },
-      url: `https://www.reddit.com${post.permalink || ''}`
-    }));
-
-  return {
-    source: 'reddit',
-    query,
-    posts
-  };
+  if (!response.ok) throw new Error(`Upstream returned ${response.status}`);
+  return response.json();
 }
-
-async function getScoreboard(date) {
-  const endpoint = new URL(`${ESPN_BASE}/scoreboard`);
-  endpoint.searchParams.set('limit', '300');
-  if (date) {
-    endpoint.searchParams.set('dates', date);
+async function scoreboard(params) {
+  const endpoint = new URL(ESPN_BASE + "/scoreboard");
+  endpoint.searchParams.set("limit", "300");
+  for (const [local, upstream] of [
+    ["date", "dates"],
+    ["season", "dates"],
+    ["week", "week"],
+    ["type", "seasontype"],
+  ]) {
+    if (params.has(local))
+      endpoint.searchParams.set(upstream, params.get(local));
   }
-
-  return withCache(`scoreboard:${date || 'default'}`, 15000, async () => {
-    const raw = await fetchJson(endpoint.toString());
-    const games = (raw.events || []).map(normalizeEvent);
-
-    const byState = {
-      live: games.filter((g) => g.status.state === 'in'),
-      upcoming: games.filter((g) => g.status.state === 'pre'),
-      final: games.filter((g) => g.status.state === 'post')
-    };
-
+  return cached(endpoint.href, 15000, async () => {
+    const raw = await fetchJson(endpoint);
+    const league = raw.leagues?.[0] || {};
+    const games = (raw.events || []).map(ESPN.event);
     return {
       ok: true,
-      fetchedAt: nowIso(),
-      requestedDate: date || null,
-      season: raw.leagues?.[0]?.season || null,
-      week: raw.week || null,
+      fetchedAt: new Date().toISOString(),
+      season: league.season,
+      week: raw.week,
+      calendar: (league.calendar || []).flatMap((group) =>
+        (group.entries || []).map((e) => ({
+          type: group.value,
+          week: e.value,
+          label: e.label,
+          detail: e.detail,
+        })),
+      ),
       count: games.length,
       games,
-      byState
     };
   });
 }
-
-async function getGameSummary(eventId) {
-  return withCache(`summary:${eventId}`, 12000, async () => {
-    const endpoint = `${ESPN_BASE}/summary?event=${encodeURIComponent(eventId)}`;
-    const summary = await fetchJson(endpoint);
-
-    const competition = summary?.header?.competitions?.[0] || null;
-    if (!competition) {
-      throw new Error('Game not found in summary payload.');
-    }
-
-    const homeRaw = competition.competitors?.find((c) => c.homeAway === 'home');
-    const awayRaw = competition.competitors?.find((c) => c.homeAway === 'away');
-    const homeTeam = normalizeTeam(homeRaw);
-    const awayTeam = normalizeTeam(awayRaw);
-
-    const winProbTimeline = parseWinProbability(summary);
-    const latest = winProbTimeline[winProbTimeline.length - 1] || null;
-    const predictor = parsePredictor(summary, homeTeam.id);
-
-    let snapshot;
-    if (latest) {
-      snapshot = {
-        source: 'live',
-        homeWinPct: latest.homeWinPct,
-        awayWinPct: latest.awayWinPct,
-        tiePct: latest.tiePct
-      };
-    } else if (predictor) {
-      snapshot = {
-        source: 'predictor',
-        homeWinPct: predictor.homeWinPct,
-        awayWinPct: predictor.awayWinPct,
-        tiePct: 0
-      };
-    } else {
-      snapshot = {
-        source: 'neutral',
-        homeWinPct: 50,
-        awayWinPct: 50,
-        tiePct: 0
-      };
-    }
-
-    const recentDrives = ensureArray(summary?.drives?.previous).slice(-5).map(summarizeDrive);
-    const newsArticles = ensureArray(summary?.news?.articles || summary?.news);
-
+async function game(id) {
+  return cached("game:" + id, 12000, async () =>
+    ESPN.summary(await fetchJson(ESPN_BASE + "/summary?event=" + id), id),
+  );
+}
+function searchLinks(home, away) {
+  return {
+    x:
+      "https://x.com/search?q=" +
+      encodeURIComponent(`"${home}" "${away}"`) +
+      "&f=live",
+    reddit:
+      "https://www.reddit.com/r/nfl/search/?q=" +
+      encodeURIComponent(`${home} ${away}`) +
+      "&restrict_sr=1&sort=new",
+  };
+}
+async function social(home, away) {
+  const links = searchLinks(home, away);
+  if (!process.env.X_BEARER_TOKEN)
     return {
       ok: true,
-      fetchedAt: nowIso(),
-      game: {
-        id: eventId,
-        date: summary?.header?.competitions?.[0]?.date || null,
-        status: competition.status || null,
-        shortName: summary?.header?.shortName || null,
-        venue: competition?.venue?.fullName || null,
-        homeTeam,
-        awayTeam,
-        situation: competition?.situation || null,
-        odds: competition?.odds?.[0] || null,
-        broadcasts: ensureArray(competition?.broadcasts)
-          .map((b) => b?.names || b?.media?.shortName || null)
-          .flat()
-          .filter(Boolean)
-      },
-      probability: {
-        snapshot,
-        predictor,
-        timeline: winProbTimeline
-      },
-      drives: {
-        current: summarizeDrive(summary?.drives?.current),
-        recent: recentDrives
-      },
-      scoringPlays: ensureArray(summary?.scoringPlays).slice(-8).map((play) => ({
-        id: play.id,
-        text: play.text,
-        awayScore: play.awayScore,
-        homeScore: play.homeScore,
-        period: play.period?.number || null,
-        clock: play.clock?.displayValue || null,
-        team: play.team?.abbreviation || null
-      })),
-      news: newsArticles.slice(0, 6).map((item) => ({
-        headline: item.headline,
-        description: item.description || null,
-        published: item.published || null,
-        byline: item.byline || null,
-        url: item.links?.web?.href || null,
-        image: item.images?.[0]?.url || null
-      }))
+      available: false,
+      source: "x",
+      reason: "not_configured",
+      posts: [],
+      links,
     };
-  });
-}
-
-async function getSocialFeed(homeName, awayName) {
-  return withCache(`social:${homeName}:${awayName}:${Boolean(process.env.X_BEARER_TOKEN)}`, 45000, async () => {
-    const fromX = await fetchSocialFromX(homeName, awayName);
-    if (fromX && fromX.posts.length > 0) {
+  return cached(`social:${home}:${away}`, 120000, async () => {
+    try {
+      const url = new URL("https://api.x.com/2/tweets/search/recent");
+      url.searchParams.set("query", `"${home}" "${away}" -is:retweet lang:en`);
+      url.searchParams.set("max_results", "10");
+      url.searchParams.set("tweet.fields", "created_at,author_id");
+      url.searchParams.set("expansions", "author_id");
+      url.searchParams.set("user.fields", "name,username");
+      const raw = await fetchJson(url, {
+        Authorization: `Bearer ${process.env.X_BEARER_TOKEN}`,
+      });
+      const users = new Map((raw.includes?.users || []).map((u) => [u.id, u]));
       return {
         ok: true,
-        fetchedAt: nowIso(),
-        ...fromX
+        available: true,
+        source: "x",
+        fetchedAt: new Date().toISOString(),
+        links,
+        posts: (raw.data || []).map((p) => ({
+          id: p.id,
+          text: p.text,
+          createdAt: p.created_at,
+          author: users.get(p.author_id)?.username || "Unknown",
+          url: `https://x.com/i/status/${p.id}`,
+        })),
+      };
+    } catch {
+      return {
+        ok: true,
+        available: false,
+        source: "x",
+        reason: "temporarily_unavailable",
+        posts: [],
+        links,
       };
     }
-
-    const fallback = await fetchSocialFromReddit(homeName, awayName);
-    return {
-      ok: true,
-      fetchedAt: nowIso(),
-      ...fallback,
-      fallbackReason: fromX?.error || (!process.env.X_BEARER_TOKEN ? 'X_BEARER_TOKEN not configured' : null)
-    };
   });
 }
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon'
+async function context(id) {
+  const detail = await game(id),
+    teams = [detail.game.awayTeam, detail.game.homeTeam];
+  const results = await Promise.allSettled(
+    teams.map((t) =>
+      cached("news:" + t.id, 300000, async () => {
+        const raw = await fetchJson(
+          ESPN_BASE + "/news?team=" + t.id + "&limit=12",
+        );
+        return raw.articles || [];
+      }),
+    ),
+  );
+  const news = [
+    ...new Map(
+      [
+        ...detail.news,
+        ...results.flatMap((r) =>
+          r.status === "fulfilled" ? ESPN.relatedNews(r.value, teams, id) : [],
+        ),
+      ].map((n) => [n.url, n]),
+    ).values(),
+  ]
+    .sort((a, b) => new Date(b.published) - new Date(a.published))
+    .slice(0, 8);
+  return {
+    ok: true,
+    fetchedAt: new Date().toISOString(),
+    news,
+    newsUnavailable:
+      results.every((r) => r.status === "rejected") && !news.length,
+    social: await social(teams[0].name, teams[1].name),
+  };
+}
+function json(res, code, body) {
+  res.writeHead(code, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  res.end(JSON.stringify(body));
+}
+const mime = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
 };
-
-async function serveStatic(req, res, pathname) {
-  let safePath = pathname;
-  if (safePath === '/' || safePath === '') {
-    safePath = '/index.html';
-  }
-
-  const normalized = path.normalize(safePath).replace(/^\/+/, '');
-  const resolved = path.join(STATIC_DIR, normalized);
-
-  if (!resolved.startsWith(STATIC_DIR)) {
-    sendError(res, 403, 'Forbidden path.');
-    return;
-  }
-
-  let target = resolved;
+async function serve(req, res) {
   try {
-    const stats = await fsp.stat(target);
-    if (stats.isDirectory()) {
-      target = path.join(target, 'index.html');
+    if (!["GET", "HEAD"].includes(req.method)) {
+      res.setHeader("Allow", "GET, HEAD");
+      return json(res, 405, { ok: false, error: "Method not allowed" });
     }
-  } catch {
-    target = path.join(STATIC_DIR, 'index.html');
-  }
-
-  try {
-    const data = await fsp.readFile(target);
-    const ext = path.extname(target).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600'
-    });
-    res.end(data);
-  } catch {
-    sendError(res, 404, 'Not found.');
-  }
-}
-
-const server = http.createServer(async (req, res) => {
-  if (!req.url) {
-    sendError(res, 400, 'Missing request URL.');
-    return;
-  }
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, withCors());
-    res.end();
-    return;
-  }
-
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const pathname = parsedUrl.pathname;
-
-  try {
-    if (pathname === '/health') {
-      sendJson(res, 200, {
+    const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/health")
+      return json(res, 200, {
         ok: true,
-        service: 'fifty-web',
-        timestamp: nowIso()
+        service: "fifty-web",
+        timestamp: new Date().toISOString(),
       });
-      return;
+    if (url.pathname === "/api/scoreboard") {
+      for (const [key, pattern] of [
+        ["date", /^\d{8}$/],
+        ["season", /^20\d{2}$/],
+        ["week", /^(?:[1-9]|[1-2]\d)$/],
+        ["type", /^[1-3]$/],
+      ])
+        if (
+          url.searchParams.has(key) &&
+          !pattern.test(url.searchParams.get(key))
+        )
+          return json(res, 400, { ok: false, error: `Invalid ${key}` });
+      if (url.searchParams.has("season") && url.searchParams.has("date"))
+        return json(res, 400, { ok: false, error: "Choose a date or season" });
+      return json(res, 200, await scoreboard(url.searchParams));
     }
-
-    if (pathname === '/api/scoreboard') {
-      const date = parsedUrl.searchParams.get('date');
-      const scoreboard = await getScoreboard(date);
-      sendJson(res, 200, scoreboard);
-      return;
+    if (/^\/api\/(game|context)\//.test(url.pathname)) {
+      const match = /^\/api\/(game|context)\/(\d{6,12})$/.exec(url.pathname);
+      if (!match)
+        return json(res, 400, { ok: false, error: "Invalid game ID" });
+      return json(
+        res,
+        200,
+        await (match[1] === "game" ? game(match[2]) : context(match[2])),
+      );
     }
-
-    if (pathname.startsWith('/api/game/')) {
-      const id = pathname.split('/').pop();
-      if (!id) {
-        sendError(res, 400, 'Missing game id.');
-        return;
-      }
-
-      const summary = await getGameSummary(id);
-      sendJson(res, 200, summary);
-      return;
+    if (url.pathname === "/api/social") {
+      const home = url.searchParams.get("home") || "",
+        away = url.searchParams.get("away") || "";
+      if (![home, away].every((s) => /^[a-zA-Z0-9 .'-]{1,80}$/.test(s)))
+        return json(res, 400, {
+          ok: false,
+          error: "Two valid team names are required",
+        });
+      return json(res, 200, await social(home, away));
     }
-
-    if (pathname === '/api/social') {
-      const home = sanitizeText(parsedUrl.searchParams.get('home'));
-      const away = sanitizeText(parsedUrl.searchParams.get('away'));
-      if (!home || !away) {
-        sendError(res, 400, 'Both home and away query params are required.');
-        return;
-      }
-
-      const MAX_TEAM_NAME_LEN = 80;
-      if (home.length > MAX_TEAM_NAME_LEN || away.length > MAX_TEAM_NAME_LEN) {
-        sendError(res, 400, `Team names must be ${MAX_TEAM_NAME_LEN} characters or fewer.`);
-        return;
-      }
-
-      if (!/^[a-zA-Z0-9\s.\-']+$/.test(home) || !/^[a-zA-Z0-9\s.\-']+$/.test(away)) {
-        sendError(res, 400, 'Team names contain invalid characters.');
-        return;
-      }
-
-      const social = await getSocialFeed(home, away);
-      sendJson(res, 200, social);
-      return;
+    if (url.pathname.startsWith("/api/"))
+      return json(res, 404, { ok: false, error: "Route not found" });
+    let pathname;
+    try {
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      return json(res, 400, { ok: false, error: "Invalid path" });
     }
-
-    await serveStatic(req, res, pathname);
+    const target = path.resolve(
+      STATIC_DIR,
+      "." + (pathname === "/" ? "/index.html" : pathname),
+    );
+    if (!target.startsWith(STATIC_DIR + path.sep))
+      return json(res, 403, { ok: false, error: "Forbidden" });
+    let body;
+    try {
+      body = await fsp.readFile(target);
+    } catch {
+      return json(res, 404, { ok: false, error: "File not found" });
+    }
+    const ext = path.extname(target);
+    const compressed =
+      [".html", ".js", ".css", ".svg", ".webmanifest"].includes(ext) &&
+      /\bgzip\b/.test(req.headers["accept-encoding"] || "");
+    if (compressed) body = await gzip(body);
+    res.writeHead(200, {
+      "Content-Type": mime[ext] || "application/octet-stream",
+      "Cache-Control": [".html", ".js", ".css"].includes(ext)
+        ? "no-cache"
+        : "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      Vary: "Accept-Encoding",
+      ...(compressed ? { "Content-Encoding": "gzip" } : {}),
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
   } catch (error) {
-    const detail = error.message || 'Unknown error';
-    process.stderr.write(`[${nowIso()}] ${req.method} ${pathname} -> 500: ${detail}\n`);
-    sendError(res, 500, 'Internal server error.', process.env.NODE_ENV === 'production' ? null : detail);
+    console.error("Fifty request failed:", error.message);
+    json(res, 502, {
+      ok: false,
+      error: "The game feed is temporarily unavailable. Please try again.",
+    });
   }
-});
-
-if (!fs.existsSync(STATIC_DIR)) {
-  fs.mkdirSync(STATIC_DIR, { recursive: true });
 }
-
-server.listen(PORT, HOST, () => {
-  process.stdout.write(`Fifty web app listening on http://${HOST}:${PORT}\n`);
-});
+const server = http.createServer(serve);
+if (require.main === module)
+  server.listen(
+    Number(process.env.PORT || 3000),
+    process.env.HOST || "0.0.0.0",
+    () =>
+      console.log(
+        `Fifty listening on http://${process.env.HOST || "0.0.0.0"}:${process.env.PORT || 3000}`,
+      ),
+  );
+module.exports = { server, cached };

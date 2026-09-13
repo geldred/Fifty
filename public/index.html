@@ -1,135 +1,400 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Fifty Web | Live NFL Win Probability</title>
-  <meta name="description" content="Live NFL scores, win probability swings, and game chatter inspired by Fifty." />
-  <meta property="og:title" content="Fifty Web" />
-  <meta property="og:description" content="Follow NFL games with live win probability and game chatter." />
-  <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#0B1120" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
-</head>
-<body>
-  <main class="app-shell" id="appShell">
-    <div class="content-column">
-
-      <!-- Super Bowl Logo -->
-      <div class="logo-wrap">
-        <img
-          class="logo-img"
-          src="/assets/Super_Bowl_LX_Logo.svg.png"
-          alt="Super Bowl logo"
-        />
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Fifty — Your game, as it happens.</title>
+    <meta
+      name="description"
+      content="Your NFL game companion. Live scores, win probability, the big moments, and a quick catch-up when you need it."
+    />
+    <meta name="theme-color" content="#101411" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Manrope:wght@400;500;600;650;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#gameView">Skip to game</a>
+    <header class="masthead wrap">
+      <a class="wordmark" href="/" aria-label="Fifty home"
+        >FIFTY<span class="brand-mark" aria-hidden="true">/</span></a
+      >
+      <span class="tagline">YOUR GAME.<br />AS IT HAPPENS.</span>
+      <div class="header-tools">
+        <span id="connection" class="connection">Connecting</span
+        ><button
+          id="refresh"
+          class="icon-button"
+          aria-label="Refresh games"
+          title="Refresh games"
+        >
+          ↻
+        </button>
       </div>
-
-      <!-- Game Clock Pill -->
-      <div class="clock-wrap">
-        <div class="clock-pill" id="clockPill">
-          <span class="clock-text" id="clockText">--</span>
+    </header>
+    <main class="wrap">
+      <section class="schedule" aria-label="NFL games">
+        <div class="schedule-heading">
+          <div class="schedule-selects">
+            <label class="sr-only" for="seasonSelect">Season</label
+            ><select id="seasonSelect" aria-label="Season"></select
+            ><span class="slash">/</span
+            ><label class="sr-only" for="weekSelect">Week</label
+            ><select id="weekSelect" aria-label="Week">
+              <option value="">This week</option>
+            </select>
+          </div>
+          <button id="savedFilter" class="text-button" aria-pressed="false">
+            ☆ <span>Saved games</span>
+          </button>
         </div>
-        <span class="venue-text" id="venueText">--</span>
+        <div id="gameRail" class="game-rail" aria-label="Choose a game">
+          <div class="rail-placeholder">Loading this week’s games…</div>
+        </div>
+      </section>
+      <div id="demoBanner" class="demo-banner" hidden>
+        <span>DEMO · Simulated game data</span
+        ><button id="demoAdvance">Play next moment ↗</button
+        ><a href="/">Back to real games</a>
       </div>
-
-      <!-- Scoreboard Card -->
-      <div class="scoreboard-card" id="scoreboardCard">
-        <!-- Away Team Row -->
-        <div class="team-row team-row-possession" id="awayRow">
-          <div class="team-left">
-            <div class="team-info">
-              <div class="team-name-line">
-                <span class="team-name" id="awayName">Away</span>
-                <span class="possession-badge" id="awayPossession"></span>
-              </div>
-              <span class="team-situation" id="awaySituation"></span>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="gameView" tabindex="-1">
+        <section class="matchup" aria-label="Selected game">
+          <div class="matchup-top">
+            <div id="gameStatus" class="game-status">
+              GETTING THE FIELD READY
+            </div>
+            <div class="game-tools">
+              <button
+                id="saveGame"
+                class="icon-button"
+                aria-label="Save game"
+                aria-pressed="false"
+                disabled
+              >
+                ☆</button
+              ><button
+                id="shareGame"
+                class="icon-button share-button"
+                aria-label="Share game"
+                disabled
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  aria-hidden="true"
+                >
+                  <path d="M12 16V3m0 0L7 8m5-5 5 5M5 13v7h14v-7" />
+                </svg>
+              </button>
             </div>
           </div>
-          <div class="team-right">
-            <span class="team-score" id="awayScore">0</span>
-            <span class="team-prob" id="awayProb">50%</span>
-          </div>
-        </div>
-
-        <!-- Home Team Row -->
-        <div class="team-row team-row-alt" id="homeRow">
-          <div class="team-left">
-            <div class="team-info">
-              <div class="team-name-line">
-                <span class="team-name" id="homeName">Home</span>
-                <span class="possession-badge" id="homePossession"></span>
+          <div class="score-stage" id="scoreStage">
+            <div class="club away">
+              <img id="awayLogo" class="club-logo" alt="" hidden /><span
+                id="awayLocation"
+                class="club-location"
+                >AWAY</span
+              >
+              <h1 id="awayName">—</h1>
+              <span id="awayRecord" class="club-record">—</span>
+            </div>
+            <div class="score-center">
+              <div class="score-line">
+                <span id="awayScore" class="score">—</span
+                ><span class="score-divider">:</span
+                ><span id="homeScore" class="score">—</span>
               </div>
-              <span class="team-situation" id="homeSituation"></span>
+              <span id="gameTime" class="score-caption"
+                >NFL GAME COMPANION</span
+              >
+            </div>
+            <div class="club home">
+              <img id="homeLogo" class="club-logo" alt="" hidden /><span
+                id="homeLocation"
+                class="club-location"
+                >HOME</span
+              >
+              <h2 id="homeName">—</h2>
+              <span id="homeRecord" class="club-record">—</span>
             </div>
           </div>
-          <div class="team-right">
-            <span class="team-score" id="homeScore">0</span>
-            <span class="team-prob" id="homeProb">50%</span>
+          <div id="venue" class="venue">
+            Scores, swings, and everything in between.
           </div>
+          <div class="matchup-bottom">
+            <div id="possession" class="possession">
+              <span class="field-ball" aria-hidden="true"></span
+              ><span id="situation">Waiting for game data</span>
+            </div>
+            <button id="catchup" class="catchup-button" disabled>
+              <span class="spark-icon" aria-hidden="true">✳</span> Catch me up
+              <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </section>
+        <nav class="tabs" aria-label="Game sections">
+          <button class="tab active" data-tab="pulse" aria-current="page">
+            The pulse</button
+          ><button class="tab" data-tab="plays">Plays</button
+          ><button class="tab" data-tab="stats">Stats</button
+          ><button class="tab" data-tab="around">Around the game</button>
+        </nav>
+        <div id="contentArea" class="content-area">
+          <section id="pulsePanel" class="tab-panel" aria-label="The pulse">
+            <div class="game-layout">
+              <div class="primary-column">
+                <section class="probability-section">
+                  <div class="section-heading">
+                    <h2>Every play changes everything.</h2>
+                    <span id="probabilitySource" class="eyebrow"
+                      >WIN PROBABILITY</span
+                    >
+                  </div>
+                  <div class="probability-numbers">
+                    <div>
+                      <span id="awayProbabilityLabel" class="eyebrow">AWAY</span
+                      ><strong id="awayProbability">—</strong>
+                    </div>
+                    <div class="probability-caption" id="probabilityCaption">
+                      ESPN win probability
+                    </div>
+                    <div>
+                      <span id="homeProbabilityLabel" class="eyebrow">HOME</span
+                      ><strong id="homeProbability">—</strong>
+                    </div>
+                  </div>
+                  <div class="probability-track" aria-hidden="true">
+                    <div id="probabilityBar"></div>
+                  </div>
+                  <div id="chartWrap" class="chart-wrap">
+                    <svg
+                      id="probChart"
+                      viewBox="0 0 600 180"
+                      preserveAspectRatio="none"
+                      role="img"
+                      aria-label="Home team win probability over the game"
+                    >
+                      <defs>
+                        <linearGradient
+                          id="chartGradient"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop
+                            offset="0%"
+                            stop-color="#c2f76c"
+                            stop-opacity=".17"
+                          />
+                          <stop
+                            offset="100%"
+                            stop-color="#c2f76c"
+                            stop-opacity="0"
+                          />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        class="chart-grid"
+                        d="M0 20H600 M0 90H600 M0 160H600 M150 10V170 M300 10V170 M450 10V170"
+                      />
+                      <path id="chartArea" fill="url(#chartGradient)" />
+                      <path
+                        id="chartLine"
+                        fill="none"
+                        stroke="#c2f76c"
+                        stroke-width="2.5"
+                        vector-effect="non-scaling-stroke"
+                      />
+                      <line
+                        id="chartCursor"
+                        x1="0"
+                        x2="0"
+                        y1="10"
+                        y2="170"
+                        stroke="#f0f2eb"
+                        stroke-dasharray="3 4"
+                        visibility="hidden"
+                      />
+                      <circle
+                        id="chartDot"
+                        r="4"
+                        fill="#c2f76c"
+                        visibility="hidden"
+                      />
+                    </svg>
+                    <div id="chartEmpty" class="chart-empty">
+                      Win probability appears when game data arrives.
+                    </div>
+                  </div>
+                  <div class="chart-axis" id="chartAxis">
+                    <span>Kickoff</span><span>Halftime</span><span>Final</span>
+                  </div>
+                  <label class="sr-only" for="chartScrubber"
+                    >Explore plays in the probability chart</label
+                  ><input
+                    id="chartScrubber"
+                    class="chart-scrubber"
+                    type="range"
+                    min="0"
+                    max="0"
+                    value="0"
+                    disabled
+                  />
+                  <p id="chartReadout" class="chart-readout">
+                    Drag through the game to revisit a moment.
+                  </p>
+                </section>
+                <section id="swingSection" class="swing-section" hidden>
+                  <div class="swing-symbol" aria-hidden="true">↗</div>
+                  <div>
+                    <span class="eyebrow">THE BIGGEST SWING</span>
+                    <h3 id="swingTitle"></h3>
+                    <p id="swingText"></p>
+                  </div>
+                </section>
+                <section class="recent-section">
+                  <div class="section-heading">
+                    <h2 id="recentTitle">Latest on the field</h2>
+                    <button class="text-button" data-goto="plays">
+                      All plays ↗
+                    </button>
+                  </div>
+                  <div id="recentPlay"></div>
+                </section>
+              </div>
+              <aside class="context-column">
+                <div class="section-heading">
+                  <h2>Game notes</h2>
+                  <span class="tiny-mark" aria-hidden="true">/</span>
+                </div>
+                <div id="quickNotes"></div>
+                <div class="section-heading news-heading">
+                  <h2>In the conversation</h2>
+                  <button class="text-button" data-goto="around">
+                    More ↗
+                  </button>
+                </div>
+                <div id="newsPreview"></div>
+                <div class="source-note">
+                  Game data via ESPN.<br />Updates pause when you leave the app.
+                </div>
+              </aside>
+            </div>
+          </section>
+          <section id="playsPanel" class="tab-panel" aria-label="Plays" hidden>
+            <div class="section-heading">
+              <h2>The game, one moment at a time.</h2>
+            </div>
+            <div class="play-filters">
+              <button
+                class="chip active"
+                data-plays="scoring"
+                aria-pressed="true"
+              >
+                Scoring plays</button
+              ><button class="chip" data-plays="drives" aria-pressed="false">
+                Drive log
+              </button>
+            </div>
+            <div id="playsList" class="plays-list"></div>
+          </section>
+          <section id="statsPanel" class="tab-panel" aria-label="Stats" hidden>
+            <div class="section-heading">
+              <h2>Behind the score.</h2>
+              <span class="eyebrow">TEAM COMPARISON</span>
+            </div>
+            <div id="lineScore"></div>
+            <div id="statsList" class="stats-list"></div>
+            <div class="section-heading leaders-heading">
+              <h2>Setting the pace</h2>
+            </div>
+            <div id="leadersList" class="leaders-list"></div>
+          </section>
+          <section
+            id="aroundPanel"
+            class="tab-panel"
+            aria-label="Around the game"
+            hidden
+          >
+            <div class="section-heading">
+              <h2>Around the game.</h2>
+              <span class="eyebrow">NEWS & CONVERSATION</span>
+            </div>
+            <p class="section-description">
+              Matchup coverage and the latest on both teams.
+            </p>
+            <div id="newsList" class="news-list"></div>
+            <section class="social-section">
+              <div class="section-heading">
+                <h2>From the sidelines</h2>
+                <span class="eyebrow">FAN CONVERSATION</span>
+              </div>
+              <div id="socialFeed"></div>
+              <div id="socialLinks" class="social-links"></div>
+            </section>
+          </section>
         </div>
       </div>
-
-      <!-- Win Probability Chart -->
-      <div class="chart-card">
-        <div class="chart-header">
-          <div class="chart-header-left">
-            <div class="chart-header-label" id="chartLeaderLabel">Win</div>
-            <div class="chart-header-pct" id="chartLeaderPct">50%</div>
-          </div>
-          <div class="chart-header-right" id="chartMeta">Live</div>
-        </div>
-        <div class="chart-area">
-          <!-- Grid lines -->
-          <div class="chart-gridlines" aria-hidden="true"></div>
-          <!-- X-Axis Labels -->
-          <div class="chart-x-labels">
-            <span>KICKOFF</span>
-            <span>HALFTIME</span>
-            <span>FINAL</span>
-          </div>
-          <!-- Bottom overlay -->
-          <div class="chart-bottom-overlay">
-            <div class="chart-bottom-label" id="chartTrailerLabel">Win</div>
-            <div class="chart-bottom-pct" id="chartTrailerPct">50%</div>
-          </div>
-          <!-- SVG Chart -->
-          <svg class="chart-svg" id="probChartSvg" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="white" stop-opacity="0.1" />
-                <stop offset="100%" stop-color="white" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <polygon id="chartAreaFill" points="0,100 0,50 100,50 100,100" fill="url(#areaGradient)" />
-            <polyline id="chartLine" points="0,50 100,50" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-          </svg>
-        </div>
+      <footer class="footer">
+        <span class="footer-brand">FIFTY /</span
+        ><span>Your Sunday, in good company.</span
+        ><a href="/?demo=1">Try the live demo ↗</a>
+      </footer>
+    </main>
+    <dialog
+      id="catchupDialog"
+      class="catchup-dialog"
+      aria-labelledby="catchupTitle"
+    >
+      <div class="dialog-handle" aria-hidden="true"></div>
+      <div class="dialog-heading">
+        <span class="eyebrow">THE QUICK READ</span
+        ><button
+          id="closeCatchup"
+          class="icon-button"
+          aria-label="Close catch-up"
+        >
+          ×
+        </button>
       </div>
-
-      <!-- Game Chatter -->
-      <div class="section-block">
-        <div class="section-header">
-          <h3 class="section-title">Game Chatter</h3>
-          <span class="section-pill" id="socialSource">Source</span>
-        </div>
-        <div class="feed" id="socialFeed"></div>
-      </div>
-
-      <!-- Recent Drives -->
-      <div class="section-block section-block-last">
-        <div class="section-header">
-          <h3 class="section-title">Recent Drives</h3>
-        </div>
-        <div class="drives" id="drivesFeed"></div>
-      </div>
-
-    </div>
-  </main>
-
-  <script src="/mock-data.js" defer></script>
-  <script src="/app.js" defer></script>
-</body>
+      <h2 id="catchupTitle">You’re back. Here’s the game.</h2>
+      <p id="briefMatchup" class="section-description"></p>
+      <div id="briefContent"></div>
+      <p class="brief-source">
+        Assembled from ESPN game data · <span id="briefTime"></span
+        ><br />Automatically written from recorded plays and stats.
+      </p>
+      <button id="backToGame" class="primary-button">
+        Back to the action <span aria-hidden="true">↗</span>
+      </button>
+    </dialog>
+    <div id="toast" class="toast" role="status"></div>
+    <div id="announcer" class="sr-only" aria-live="polite"></div>
+    <noscript
+      ><p class="notice">
+        Enable JavaScript to follow games with Fifty.
+      </p></noscript
+    >
+    <script src="/game-model.js" defer></script>
+    <script src="/mock-data.js" defer></script>
+    <script src="/app.js" defer></script>
+  </body>
 </html>
