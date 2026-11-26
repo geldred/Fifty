@@ -8,6 +8,6 @@ services:
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
-        value: 20
+        value: 24.22.3
       - key: X_BEARER_TOKEN
         sync: false
